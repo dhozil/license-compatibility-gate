@@ -44,7 +44,10 @@ def _validate_text(value: str, name: str, limit: int) -> None:
 def _fetch(url: str, expected_hash: str) -> str:
     try:
         response = gl.nondet.web.get(url)
-        if getattr(response, 'status', 0) != 200:
+        status = getattr(response, 'status_code', getattr(response, 'status', 0))
+        if status >= 500:
+            raise gl.vm.UserError('[TRANSIENT] Evidence server is temporarily unavailable')
+        if status != 200:
             raise gl.vm.UserError('[EXTERNAL] Evidence URL did not return HTTP 200')
         body = response.body
         if isinstance(body, str):
@@ -98,7 +101,19 @@ def _assess(policy: str, url: str, evidence_hash: str, binding: str) -> dict:
 
     def validate(leaders_res) -> bool:
         if not isinstance(leaders_res, gl.vm.Return):
-            return False
+            leader_message = getattr(leaders_res, 'message', '')
+            try:
+                judge()
+                return False
+            except gl.vm.UserError as error:
+                validator_message = getattr(error, 'message', str(error))
+                if leader_message.startswith('[EXTERNAL]'):
+                    return validator_message == leader_message
+                if leader_message.startswith('[TRANSIENT]'):
+                    return validator_message.startswith('[TRANSIENT]')
+                return False
+            except Exception:
+                return False
         result = leaders_res.calldata
         if not isinstance(result, dict) or result.get('binding') != binding:
             return False
@@ -158,3 +173,10 @@ class LicenseCompatibilityGate(gl.Contract):
         return {'owner': a.owner, 'project': a.project, 'policy': a.policy,
                 'evidence_url': a.evidence_url, 'evidence_sha256': a.evidence_sha256,
                 'reviewed': a.reviewed, 'status': a.status, 'finding': a.finding}
+
+    @gl.public.view
+    def may_release(self, audit_id: str) -> bool:
+        if audit_id not in self.audits:
+            raise gl.vm.UserError('Unknown audit')
+        audit = self.audits[audit_id]
+        return audit.reviewed and audit.status == 'compatible'

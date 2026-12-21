@@ -40,6 +40,7 @@ def test_review_records_only_consensus_category(contract, direct_vm, monkeypatch
     assert record['reviewed'] is True
     assert record['finding'] == 'Consensus assessment: compatible'
     assert 'Both stated licenses' not in record['finding']
+    assert contract.may_release('release-1') is True
 
 
 def test_invalid_registration_and_replay_are_rejected(contract, direct_vm, monkeypatch):
@@ -52,6 +53,7 @@ def test_invalid_registration_and_replay_are_rejected(contract, direct_vm, monke
         register(contract)
     setup_review(direct_vm, {'status': 'unclear', 'finding': 'No dossier was supplied.'}, monkeypatch)
     contract.review('release-1')
+    assert contract.may_release('release-1') is False
     with direct_vm.expect_revert('already reviewed'):
         contract.review('release-1')
 
