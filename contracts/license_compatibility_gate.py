@@ -155,9 +155,10 @@ class LicenseCompatibilityGate(gl.Contract):
         audit = self.audits[audit_id]
         if audit.reviewed:
             raise gl.vm.UserError('Audit already reviewed')
-        policy_hash = hashlib.sha256(audit.policy.encode('utf-8')).hexdigest()
-        binding = hashlib.sha256((audit_id + ':' + audit.evidence_sha256 + ':' + policy_hash).encode()).hexdigest()
-        result = _assess(audit.policy, audit.evidence_url, audit.evidence_sha256, binding)
+        snapshot = gl.storage.copy_to_memory(audit)
+        policy_hash = hashlib.sha256(snapshot.policy.encode('utf-8')).hexdigest()
+        binding = hashlib.sha256((audit_id + ':' + snapshot.evidence_sha256 + ':' + policy_hash).encode()).hexdigest()
+        result = _assess(snapshot.policy, snapshot.evidence_url, snapshot.evidence_sha256, binding)
         if result['binding'] != binding:
             raise gl.vm.UserError('Wrong assessment binding')
         audit.status = result['status']
